@@ -1,0 +1,422 @@
+openapi: 3.1.0
+info:
+  title: Image Queue API
+  description: |
+    API for uploading images to a processing queue and tracking job status.
+    Part of the Image Queue ML Pipeline system.
+  version: 1.0.0
+  contact:
+    name: Image Queue Team
+
+servers:
+  - url: http://localhost:8000
+    description: Local development
+  - url: https://api.imagequeue.example.com
+    description: Production
+
+tags:
+  - name: Jobs
+    description: Image upload and job management
+
+paths:
+  /jobs:
+    post:
+      operationId: createJob
+      summary: Upload image(s) for processing
+      description: |
+        Upload one or more images to the processing queue.
+        Supports single file upload and batch upload (up to 10 images).
+        Returns job identifier(s) for status tracking.
+      tags:
+        - Jobs
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                files:
+                  type: array
+                  items:
+                    type: string
+                    format: binary
+                  minItems: 1
+                  maxItems: 10
+                  description: Image file(s) to upload (JPEG, PNG, or WebP)
+              required:
+                - files
+            encoding:
+              files:
+                contentType: image/jpeg, image/png, image/webp
+      responses:
+        '201':
+          description: Job(s) created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateJobResponse'
+              examples:
+                single:
+                  summary: Single image upload
+                  value:
+                    jobs:
+                      - id: "01JFXYZ123456789ABCDEFGH"
+                        status: "queued"
+                        queue_position: 5
+                batch:
+                  summary: Batch upload
+                  value:
+                    jobs:
+                      - id: "01JFXYZ123456789ABCDEFGH"
+                        status: "queued"
+                        queue_position: 5
+                      - id: "01JFXYZ123456789ABCDEFGI"
+                        status: "queued"
+                        queue_position: 6
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                invalidFormat:
+                  summary: Invalid file format
+                  value:
+                    error:
+                      code: "VALIDATION_FAILED"
+                      message: "Unsupported file format. Allowed: JPEG, PNG, WebP"
+                      details:
+                        filename: "document.pdf"
+                        detected_type: "application/pdf"
+                fileTooLarge:
+                  summary: File too large
+                  value:
+                    error:
+                      code: "VALIDATION_FAILED"
+                      message: "File exceeds maximum size of 20MB"
+                      details:
+                        filename: "large_image.jpg"
+                        file_size: 25000000
+                        max_size: 20971520
+                tooManyFiles:
+                  summary: Too many files in batch
+                  value:
+                    error:
+                      code: "VALIDATION_FAILED"
+                      message: "Batch exceeds maximum of 10 files"
+                      details:
+                        file_count: 15
+                        max_batch_size: 10
+        '207':
+          description: Partial success (batch upload with some failures)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartialSuccessResponse'
+              examples:
+                partialSuccess:
+                  summary: Some files failed validation
+                  value:
+                    jobs:
+                      - id: "01JFXYZ123456789ABCDEFGH"
+                        status: "queued"
+                        queue_position: 5
+                    errors:
+                      - filename: "document.pdf"
+                        error:
+                          code: "VALIDATION_FAILED"
+                          message: "Unsupported file format"
+        '503':
+          description: Service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                queueFull:
+                  summary: Queue at capacity
+                  value:
+                    error:
+                      code: "QUEUE_FULL"
+                      message: "Queue capacity reached. Please retry later."
+                      details:
+                        retry_after: 60
+                storageUnavailable:
+                  summary: Storage service unavailable
+                  value:
+                    error:
+                      code: "STORAGE_ERROR"
+                      message: "Storage service temporarily unavailable"
+                      details:
+                        retry_after: 30
+
+  /jobs/{job_id}:
+    get:
+      operationId: getJobStatus
+      summary: Get job status
+      description: |
+        Retrieve the current status of a job by its identifier.
+        Returns job state, queue position (if queued), error details (if failed),
+        or result reference (if completed).
+      tags:
+        - Jobs
+      parameters:
+        - name: job_id
+          in: path
+          required: true
+          description: Unique job identifier (ULID format)
+          schema:
+            type: string
+            pattern: '^[0-9A-HJKMNP-TV-Z]{26}$'
+            example: "01JFXYZ123456789ABCDEFGH"
+      responses:
+        '200':
+          description: Job status retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Job'
+              examples:
+                queued:
+                  summary: Job waiting in queue
+                  value:
+                    id: "01JFXYZ123456789ABCDEFGH"
+                    status: "queued"
+                    created_at: "2025-12-20T10:30:00Z"
+                    updated_at: "2025-12-20T10:30:00Z"
+                    queue_position: 5
+                    image:
+                      original_filename: "photo.jpg"
+                      file_size: 2048576
+                      format: "jpeg"
+                processing:
+                  summary: Job being processed
+                  value:
+                    id: "01JFXYZ123456789ABCDEFGH"
+                    status: "processing"
+                    created_at: "2025-12-20T10:30:00Z"
+                    updated_at: "2025-12-20T10:31:00Z"
+                    image:
+                      original_filename: "photo.jpg"
+                      file_size: 2048576
+                      format: "jpeg"
+                completed:
+                  summary: Job completed successfully
+                  value:
+                    id: "01JFXYZ123456789ABCDEFGH"
+                    status: "completed"
+                    created_at: "2025-12-20T10:30:00Z"
+                    updated_at: "2025-12-20T10:32:00Z"
+                    result_ref: "results/01JFXYZ123456789ABCDEFGH/output.json"
+                    image:
+                      original_filename: "photo.jpg"
+                      file_size: 2048576
+                      format: "jpeg"
+                failed:
+                  summary: Job failed
+                  value:
+                    id: "01JFXYZ123456789ABCDEFGH"
+                    status: "failed"
+                    created_at: "2025-12-20T10:30:00Z"
+                    updated_at: "2025-12-20T10:31:30Z"
+                    error:
+                      code: "PROCESSING_TIMEOUT"
+                      message: "Job exceeded maximum processing time"
+                      timestamp: "2025-12-20T10:31:30Z"
+                      retryable: true
+                    image:
+                      original_filename: "photo.jpg"
+                      file_size: 2048576
+                      format: "jpeg"
+        '404':
+          description: Job not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                notFound:
+                  summary: Job ID not found
+                  value:
+                    error:
+                      code: "NOT_FOUND"
+                      message: "Job not found"
+                      details:
+                        job_id: "01JFXYZ123456789ABCDEFGH"
+
+components:
+  schemas:
+    Job:
+      type: object
+      required:
+        - id
+        - status
+        - created_at
+        - updated_at
+        - image
+      properties:
+        id:
+          type: string
+          pattern: '^[0-9A-HJKMNP-TV-Z]{26}$'
+          description: Unique job identifier (ULID)
+          example: "01JFXYZ123456789ABCDEFGH"
+        status:
+          $ref: '#/components/schemas/JobStatus'
+        created_at:
+          type: string
+          format: date-time
+          description: When job was submitted
+        updated_at:
+          type: string
+          format: date-time
+          description: Last status change
+        queue_position:
+          type: integer
+          minimum: 1
+          nullable: true
+          description: Position in queue (only when status is "queued")
+        error:
+          $ref: '#/components/schemas/ErrorInfo'
+          nullable: true
+          description: Error details (only when status is "failed")
+        result_ref:
+          type: string
+          nullable: true
+          description: Reference to result (only when status is "completed")
+        image:
+          $ref: '#/components/schemas/ImageMetadata'
+
+    JobStatus:
+      type: string
+      enum:
+        - queued
+        - processing
+        - completed
+        - failed
+      description: Current job processing state
+
+    ImageMetadata:
+      type: object
+      required:
+        - original_filename
+        - file_size
+        - format
+      properties:
+        original_filename:
+          type: string
+          maxLength: 255
+          description: Original filename from upload
+          example: "photo.jpg"
+        file_size:
+          type: integer
+          minimum: 1
+          maximum: 20971520
+          description: File size in bytes
+          example: 2048576
+        format:
+          $ref: '#/components/schemas/ImageFormat'
+
+    ImageFormat:
+      type: string
+      enum:
+        - jpeg
+        - png
+        - webp
+      description: Image file format
+
+    ErrorInfo:
+      type: object
+      required:
+        - code
+        - message
+        - timestamp
+        - retryable
+      properties:
+        code:
+          type: string
+          description: Error code
+          example: "VALIDATION_FAILED"
+        message:
+          type: string
+          description: Human-readable error message
+          example: "Unsupported file format"
+        details:
+          type: object
+          additionalProperties: true
+          nullable: true
+          description: Additional error context
+        timestamp:
+          type: string
+          format: date-time
+          description: When error occurred
+        retryable:
+          type: boolean
+          description: Whether retry might succeed
+
+    CreateJobResponse:
+      type: object
+      required:
+        - jobs
+      properties:
+        jobs:
+          type: array
+          items:
+            $ref: '#/components/schemas/JobSummary'
+          minItems: 1
+          maxItems: 10
+
+    JobSummary:
+      type: object
+      required:
+        - id
+        - status
+      properties:
+        id:
+          type: string
+          pattern: '^[0-9A-HJKMNP-TV-Z]{26}$'
+          description: Job identifier
+        status:
+          $ref: '#/components/schemas/JobStatus'
+        queue_position:
+          type: integer
+          minimum: 1
+          nullable: true
+
+    PartialSuccessResponse:
+      type: object
+      required:
+        - jobs
+        - errors
+      properties:
+        jobs:
+          type: array
+          items:
+            $ref: '#/components/schemas/JobSummary'
+          description: Successfully created jobs
+        errors:
+          type: array
+          items:
+            $ref: '#/components/schemas/FileError'
+          description: Failed file uploads
+
+    FileError:
+      type: object
+      required:
+        - filename
+        - error
+      properties:
+        filename:
+          type: string
+          description: Original filename that failed
+        error:
+          $ref: '#/components/schemas/ErrorInfo'
+
+    ErrorResponse:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          $ref: '#/components/schemas/ErrorInfo'

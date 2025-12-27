@@ -1,50 +1,127 @@
-# [PROJECT_NAME] Constitution
-<!-- Example: Spec Constitution, TaskFlow Constitution, etc. -->
+<!--
+=============================================================================
+SYNC IMPACT REPORT
+=============================================================================
+Version change: 0.0.0 → 1.0.0 (MAJOR: Initial constitution ratification)
+
+Modified principles: N/A (initial creation)
+
+Added sections:
+- Core Principles (3 principles):
+  - I. Pipeline-First Architecture
+  - II. Test-First Development (NON-NEGOTIABLE)
+  - III. Observability & Reliability
+- Development Standards
+- Quality Gates
+
+Removed sections: N/A (initial creation)
+
+Templates requiring updates:
+- .specify/templates/plan-template.md: ✅ Compatible (Constitution Check section exists)
+- .specify/templates/spec-template.md: ✅ Compatible (Requirements section aligns)
+- .specify/templates/tasks-template.md: ✅ Compatible (Phase structure supports TDD)
+
+Follow-up TODOs: None
+=============================================================================
+-->
+
+# Image Queue Constitution
 
 ## Core Principles
 
-### [PRINCIPLE_1_NAME]
-<!-- Example: I. Library-First -->
-[PRINCIPLE_1_DESCRIPTION]
-<!-- Example: Every feature starts as a standalone library; Libraries must be self-contained, independently testable, documented; Clear purpose required - no organizational-only libraries -->
+### I. Pipeline-First Architecture
 
-### [PRINCIPLE_2_NAME]
-<!-- Example: II. CLI Interface -->
-[PRINCIPLE_2_DESCRIPTION]
-<!-- Example: Every library exposes functionality via CLI; Text in/out protocol: stdin/args → stdout, errors → stderr; Support JSON + human-readable formats -->
+All image processing capabilities MUST be designed as modular, composable pipeline stages.
 
-### [PRINCIPLE_3_NAME]
-<!-- Example: III. Test-First (NON-NEGOTIABLE) -->
-[PRINCIPLE_3_DESCRIPTION]
-<!-- Example: TDD mandatory: Tests written → User approved → Tests fail → Then implement; Red-Green-Refactor cycle strictly enforced -->
+- Each processing stage MUST be self-contained with clear input/output contracts
+- Stages MUST be independently testable without requiring the full pipeline
+- Pipeline configuration MUST be declarative (YAML/JSON) and version-controlled
+- Queue operations MUST be idempotent to support retry mechanisms
+- Processing MUST support both synchronous and asynchronous execution modes
 
-### [PRINCIPLE_4_NAME]
-<!-- Example: IV. Integration Testing -->
-[PRINCIPLE_4_DESCRIPTION]
-<!-- Example: Focus areas requiring integration tests: New library contract tests, Contract changes, Inter-service communication, Shared schemas -->
+**Rationale**: AI/ML image pipelines require flexible composition of processing
+steps. Modular stages enable reuse, simplified testing, and graceful scaling.
 
-### [PRINCIPLE_5_NAME]
-<!-- Example: V. Observability, VI. Versioning & Breaking Changes, VII. Simplicity -->
-[PRINCIPLE_5_DESCRIPTION]
-<!-- Example: Text I/O ensures debuggability; Structured logging required; Or: MAJOR.MINOR.BUILD format; Or: Start simple, YAGNI principles -->
+### II. Test-First Development (NON-NEGOTIABLE)
 
-## [SECTION_2_NAME]
-<!-- Example: Additional Constraints, Security Requirements, Performance Standards, etc. -->
+All functionality MUST follow Test-Driven Development methodology.
 
-[SECTION_2_CONTENT]
-<!-- Example: Technology stack requirements, compliance standards, deployment policies, etc. -->
+- Tests MUST be written before implementation code
+- Red-Green-Refactor cycle strictly enforced:
+  1. Write a failing test (Red)
+  2. Write minimal code to pass (Green)
+  3. Refactor while keeping tests green
+- Contract tests MUST verify pipeline stage input/output schemas
+- Integration tests MUST cover queue reliability (retry, dead-letter, backpressure)
+- Performance tests MUST validate throughput requirements before deployment
 
-## [SECTION_3_NAME]
-<!-- Example: Development Workflow, Review Process, Quality Gates, etc. -->
+**Rationale**: Image processing pipelines handle user data at scale. TDD ensures
+correctness, prevents regressions, and documents expected behavior through tests.
 
-[SECTION_3_CONTENT]
-<!-- Example: Code review requirements, testing gates, deployment approval process, etc. -->
+### III. Observability & Reliability
+
+All pipeline operations MUST be observable and fault-tolerant.
+
+- Structured logging MUST be used for all queue and processing operations
+- Metrics MUST track: queue depth, processing latency, success/failure rates
+- Each processing stage MUST emit timing and resource utilization data
+- Failed jobs MUST be routed to dead-letter queues with full context preserved
+- Circuit breakers MUST protect external service dependencies (ML models, storage)
+
+**Rationale**: Queue-based systems require visibility into processing state and
+robust failure handling to maintain reliability at scale.
+
+## Development Standards
+
+### Technology Stack
+
+- **Language**: Python 3.11+
+- **Queue Framework**: Celery with Redis/RabbitMQ backend (or similar)
+- **ML/Image Processing**: Standard libraries (Pillow, OpenCV, PyTorch/TensorFlow)
+- **Testing**: pytest with pytest-asyncio for async operations
+- **Type Safety**: Type hints required; mypy validation in CI
+
+### Code Organization
+
+- Pipeline stages in `src/stages/` - one module per stage type
+- Queue workers in `src/workers/` - thin wrappers around stages
+- Shared utilities in `src/lib/` - image I/O, serialization, metrics
+- Configuration schemas in `src/config/` - Pydantic models for validation
+
+### Error Handling
+
+- All exceptions MUST be caught and logged with context
+- Transient failures (network, external services) MUST trigger retry
+- Permanent failures (validation, corrupted data) MUST route to dead-letter
+- Error responses MUST include correlation IDs for tracing
+
+## Quality Gates
+
+All changes MUST pass these gates before merge:
+
+1. **Test Gate**: All tests pass; no decrease in coverage
+2. **Type Gate**: mypy passes with no errors
+3. **Lint Gate**: Code formatted (black, isort); linting passes (ruff/flake8)
+4. **Contract Gate**: Pipeline stage contracts validated against schemas
+5. **Performance Gate**: No regression in benchmark suite (when applicable)
 
 ## Governance
-<!-- Example: Constitution supersedes all other practices; Amendments require documentation, approval, migration plan -->
 
-[GOVERNANCE_RULES]
-<!-- Example: All PRs/reviews must verify compliance; Complexity must be justified; Use [GUIDANCE_FILE] for runtime development guidance -->
+This constitution establishes the foundational principles for the Image Queue
+project. All development decisions, code reviews, and architectural choices
+MUST align with these principles.
 
-**Version**: [CONSTITUTION_VERSION] | **Ratified**: [RATIFICATION_DATE] | **Last Amended**: [LAST_AMENDED_DATE]
-<!-- Example: Version: 2.1.1 | Ratified: 2025-06-13 | Last Amended: 2025-07-16 -->
+### Amendment Process
+
+1. Propose changes via pull request to this document
+2. Changes require review and explicit approval
+3. MAJOR changes (principle removal/redefinition) require migration plan
+4. All dependent templates MUST be updated to reflect amendments
+
+### Compliance
+
+- All pull requests MUST verify compliance with these principles
+- Code reviews MUST check adherence to quality gates
+- Complexity beyond these standards MUST be explicitly justified
+
+**Version**: 1.0.0 | **Ratified**: 2025-12-20 | **Last Amended**: 2025-12-20
